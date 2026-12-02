@@ -226,7 +226,7 @@ forge test                       # 34 tests: NovaMandate (25) and registry (9)
 
 ## Deployment and CI
 
-- **Hosting:** the game is a static Vite build that Vercel serves (`vercel.json`). The Vercel GitHub app deploys every push to `main` and gives each pull request a preview URL. The hosted build runs on the offline mock rail.
+- **Hosting:** the game is a static Vite build on Vercel. After CI passes, the `deploy` job in `.github/workflows/ci.yml` builds and deploys it with the Vercel CLI: production for pushes to `main`, a preview for pull requests. It needs the `VERCEL_TOKEN` secret and the `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` variables. The hosted build runs on the offline mock rail.
 - **On-chain mode:** needs the settlement agent, which holds the agent keys and payment state, so it runs separately (`npm run server`). A hosted build can point at a deployed agent with `VITE_API_BASE`.
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck, the 28 unit tests and the production build, and in parallel the 34 Foundry tests, on every push and pull request.
 
