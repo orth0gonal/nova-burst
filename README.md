@@ -14,6 +14,7 @@ Every stake, item, coin and bonus follows the HSP payment flow, and every match 
 [![Solidity](https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity&logoColor=white)](https://soliditylang.org/)
 [![Foundry](https://img.shields.io/badge/Foundry-34_tests-DE4B2F)](https://book.getfoundry.sh/)
 
+[![Demo video](https://img.shields.io/badge/Demo_video-YouTube-FF0000?logo=youtube&logoColor=white)](https://youtu.be/U3ZMQk9iHcY)
 [![Hackathon](https://img.shields.io/badge/HSK_Chain_Horizon_Hackathon-Track_2:_HSP-F58220)](https://dorahacks.io/hackathon/hskchainseoul/detail)
 [![Payments](https://img.shields.io/badge/Payments-Sepolia_USDC-2775CA)](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
 [![Settlement record](https://img.shields.io/badge/Settlement_record-Sepolia-627EEA)](https://sepolia.etherscan.io/address/0x75B251A8D3D4276dd2C19b903Fafc0a6c401B1c6)
@@ -64,6 +65,12 @@ After the hackathon the plan is to migrate all three to HashKey Chain mainnet (c
 
 Agent payments are frequent, small and conditional, and they happen between parties that do not trust each other. A competitive match produces exactly these payments. In Nova Burst you can watch AI agents decide to spend, see each payment move through its HSP states, and open every transfer on a block explorer.
 
+## Demo video
+
+[![Nova Burst demo video](https://img.youtube.com/vi/U3ZMQk9iHcY/maxresdefault.jpg)](https://youtu.be/U3ZMQk9iHcY)
+
+One minute, recorded on Sepolia with OKX Wallet: one mandate signature, a match against two AI agents with no wallet pop-ups, the settlement report, and both the registry record and a mandate pull opened on Etherscan.
+
 ## Screenshots
 
 | Title and wallet | Spending mandate |
@@ -71,10 +78,8 @@ Agent payments are frequent, small and conditional, and they happen between part
 | <img src="docs/images/title.png" alt="Title screen" /> | <img src="docs/images/wallet-mandate.png" alt="Connected OKX wallet with an active spending mandate" /> |
 | **Character select** | **Bright map: Solaris Dock** |
 | <img src="docs/images/setup.png" alt="Character and stake setup" /> | <img src="docs/images/gameplay-solaris.png" alt="Gameplay on the Solaris Dock map" /> |
-| **Match with live payment feed** | **Settlement report** |
-| <img src="docs/images/gameplay.png" alt="Match HUD, shop and A2A payment feed" /> | <img src="docs/images/result-mock.png" alt="Result screen with match P&L and settlement transactions" /> |
-
-The settlement report above comes from the offline rail. In on-chain mode the same screen adds an on-chain proof panel with the HSP state and explorer link of every payment, plus the registry record.
+| **Match with live payment feed** | **Settlement report with on-chain proof** |
+| <img src="docs/images/gameplay.png" alt="Match HUD, shop and A2A payment feed" /> | <img src="docs/images/result-onchain.png" alt="Result screen with match P&L, 12 HSP payments and the registry record" /> |
 
 ## How the money moves in one match
 
@@ -152,27 +157,26 @@ Moving execution to the gateway needs two values in `.env`, `HSP_APP_KEY` and `H
 
 ## Live testnet match (2026-12-02)
 
-One single-player match on Sepolia USDC. Player 1 won. The pot was 4.00 USDC and the bonus 1.70 (2 × 0.85 of item spend), over 13 payments. Player 1 signed one mandate in OKX Wallet before the match and saw no wallet pop-up during it.
+The match in the demo video, on Sepolia USDC, recorded in the Sepolia registry by [this `recordSettlement` transaction](https://sepolia.etherscan.io/tx/0xfdefe347e2b4452e90b4a2c5674e73b612d9393db7371f724a218bb4d25bcefd). Agent β won against Player 1 and Agent α. The pot was 3.00 USDC and the bonus 1.10 (2 × 0.55 of item spend), over 12 payments. Player 1 signed one 5 USDC mandate in OKX Wallet before the match; its five payments during the match (stake, three items, bonus share) were pulled under that mandate with no wallet pop-up.
 
-Player 1's wallet went from 2.916666 to 6.916666 USDC, a gain of 4.00. That equals its P&L: 4 pot − 1 stake + 1.70 bonus − 0.75 items + 0.05 coin.
-
-This match ran before the registry moved to Sepolia, so its settlement record is on an earlier HashKey Chain testnet registry ([`recordSettlement` tx](https://testnet-explorer.hskchain.net/tx/0x0e7bb1087fcc5ec2aceeb1558d04f6076f94dc53847043f0d431b09ace164f81)). Matches from now on are recorded in the Sepolia registry listed at the top.
+Player 1's wallet went from 26.916666 to 24.866666 USDC, a change of −2.05. That equals its P&L: −1 stake − 0.55 items − 0.55 bonus share + 0.05 coin. The mandate shows 2.90 of 5.00 left (5 − 1 − 0.55 − 0.55).
 
 | Purpose | Flow | USDC | Sepolia tx |
 |---|---|---|---|
-| Stake | Player 1 → escrow (mandate pull) | 1.00 | [`0x0cf68c87...`](https://sepolia.etherscan.io/tx/0x0cf68c87beb011f3d7f2d0f5b05f8a725b6e1fb5d0269e671d53f04ba1c57d12) |
-| Stake | Agent α → escrow | 1.00 | [`0xb47f1907...`](https://sepolia.etherscan.io/tx/0xb47f1907ce8f764a1b6a0e490f3e092a6138b8121121fcd143e145a2c6d3210a) |
-| Stake | Agent β → escrow | 1.00 | [`0x91689fc9...`](https://sepolia.etherscan.io/tx/0x91689fc9e123aaa8d60ecf548833d0725c05dbb21106da92a4e0131a71da0dd5) |
-| Stake | Agent γ → escrow | 1.00 | [`0x04d51951...`](https://sepolia.etherscan.io/tx/0x04d51951ac0e0a59d0c6b5de5b84c352f2bc0b0081a350fcb6850e60d13a216f) |
-| Coin reward | treasury → Player 1 | 0.05 | [`0x9a3d2143...`](https://sepolia.etherscan.io/tx/0x9a3d21434e2103f29b97d36bc3f00c6e8ffb962c8b12f341ddaf2454b2c4b77b) |
-| Item (escape pin) | Player 1 → treasury (mandate pull) | 0.25 | [`0x40042487...`](https://sepolia.etherscan.io/tx/0x40042487db63b70491a55ba38bfdd0335df2f63747a3960ff0fb351a5b4c5cbd) |
-| Item | Agent γ → treasury (the bot chose to buy) | 0.10 | [`0x25b9f220...`](https://sepolia.etherscan.io/tx/0x25b9f2205cc50ae1102765dc802388afb14736fdee2aa05e2438372fb3f06d4d) |
-| Item (escape pin) | Player 1 → treasury | 0.25 | [`0xdbaf09e2...`](https://sepolia.etherscan.io/tx/0xdbaf09e2bdbe5d01e6a2c8cc40d78363508aa8aaef0107ba436482f945fd96e5) |
-| Item (escape pin) | Player 1 → treasury | 0.25 | [`0x98e6a5bb...`](https://sepolia.etherscan.io/tx/0x98e6a5bbcd98b6ec5c2378ee21c3e737f850c93979204ec75cf6b177c5a04946) |
-| Pot payout | escrow → Player 1 (winner) | 4.00 | [`0x053e89e2...`](https://sepolia.etherscan.io/tx/0x053e89e239fc8057caabaa31808ee48cbaad386f71f287cf138d3a543ce52f7a) |
-| A2A bonus | Agent α → Player 1 | 0.566667 | [`0xdeb2905d...`](https://sepolia.etherscan.io/tx/0xdeb2905d32f0dab7a945f59221b4f37b4500188edb8fd3ff0ebad1079dc06ab8) |
-| A2A bonus | Agent β → Player 1 | 0.566667 | [`0xdd658f68...`](https://sepolia.etherscan.io/tx/0xdd658f685316d10b1401d4a8320d9f43240f8430615a549e9ad0460366ac8f5a) |
-| A2A bonus | Agent γ → Player 1 | 0.566666 | [`0x7fa15080...`](https://sepolia.etherscan.io/tx/0x7fa1508060434867dc8c611cd62b5e745fe67e6b892ccc870f0b3aadc72a7238) |
+| Stake | Player 1 → escrow (mandate pull) | 1.00 | [`0x5cf49516...`](https://sepolia.etherscan.io/tx/0x5cf49516a0ec1973d86b1f16dbab53db8893afecbb6aea591594b918b903a0b5) |
+| Stake | Agent α → escrow | 1.00 | [`0x62b4b6c2...`](https://sepolia.etherscan.io/tx/0x62b4b6c2f6e32fc4c76561caa6f8e425fdc91d9bdfe647c478b096e5212a5514) |
+| Stake | Agent β → escrow | 1.00 | [`0xdb9c1823...`](https://sepolia.etherscan.io/tx/0xdb9c1823cd9cde289440a4997a88b01d1cbd2df7159b85ae3c3bf61a4fe93ac4) |
+| Coin reward | treasury → Agent β | 0.05 | [`0x6198aadb...`](https://sepolia.etherscan.io/tx/0x6198aadb67e166f24fcd5b139a0c3575d560315b3b4f2f24fd89030a20ff6732) |
+| Item (Flare Core) | Player 1 → treasury (mandate pull) | 0.10 | [`0xd1da7d71...`](https://sepolia.etherscan.io/tx/0xd1da7d71cfab93d2f72cb31f18d7256e6f89d9379f122016c524ed9280a485bf) |
+| Item (Kick Boots) | Player 1 → treasury (mandate pull) | 0.20 | [`0x7ec81fc9...`](https://sepolia.etherscan.io/tx/0x7ec81fc9734c3016590ce94691a14c22d5fcd7ef5dab3cfb578e1bd53d4c5dee) |
+| Coin reward | treasury → Player 1 | 0.05 | [`0xf9cebc12...`](https://sepolia.etherscan.io/tx/0xf9cebc1291069221053e4122f28f1cd270142c9073019ab01f0dbb6639f154eb) |
+| Coin reward | treasury → Agent α | 0.05 | [`0xd95ca129...`](https://sepolia.etherscan.io/tx/0xd95ca1299ce06a57676b57427451aa50b8ce7789a321a3d4e2717a9bb02abbdc) |
+| Item (Escape Pin) | Player 1 → treasury (mandate pull) | 0.25 | [`0xba62aef4...`](https://sepolia.etherscan.io/tx/0xba62aef4b9c5f00fdd7693c55ff640852fa3e49f4f3d75bfdfe07d2c658095de) |
+| Pot payout | escrow → Agent β (winner) | 3.00 | [`0x7501aa87...`](https://sepolia.etherscan.io/tx/0x7501aa87504dbd84ff4aea3a816705be1259866357417da430c282572558fdd9) |
+| A2A bonus | Player 1 → Agent β (mandate pull) | 0.55 | [`0x74e24b25...`](https://sepolia.etherscan.io/tx/0x74e24b25eb5d20808869335344a2ebbfff1c953457b91c8ff1175cc6caeca518) |
+| A2A bonus | Agent α → Agent β | 0.55 | [`0x16c5c7aa...`](https://sepolia.etherscan.io/tx/0x16c5c7aafbb1d6d98cd06d2929488f27bc8bdbf676702132a1695fe5221ea44d) |
+
+An earlier live match (Player 1 won, 13 payments) is recorded in the first registry on HashKey Chain testnet: [`recordSettlement` tx](https://testnet-explorer.hskchain.net/tx/0x0e7bb1087fcc5ec2aceeb1558d04f6076f94dc53847043f0d431b09ace164f81).
 
 Before going live we ran full matches on local forks of Sepolia (with the real Circle USDC contract). One fork match made 6 HSP payments that all reached `payment-safe`; balances matched to the micro-unit, and the registry stored one `MatchSettled` record with all 6 hashes. A second fork run with 12-second blocks, Sepolia's block time, confirmed that a match starts only after every stake is mined.
 

@@ -1,5 +1,5 @@
 import type { ItemDef } from "@/config/items";
-import { tr } from "@/i18n";
+import { loc, tr } from "@/i18n";
 
 import type { Micro } from "./money";
 import { computeSettlement, type SettlementPlan } from "./settlement";
@@ -114,7 +114,7 @@ export class MatchEconomy {
       to: TREASURY_ACCOUNT.id,
       amount: item.price,
       purpose: "item",
-      memo: `${player.label} → ${item.name}`,
+      memo: `${player.label} → ${loc(item).name}`,
     });
     if (receipt.status === "confirmed") {
       this.spend.set(player.id, this.itemSpendOf(player.id) + item.price);
