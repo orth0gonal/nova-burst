@@ -161,7 +161,19 @@ In-game payment states follow the HSP gateway state machine: `payment-required`,
 | Execution | agent relay: the settlement agent submits pulls and authorizations, so payers need no gas |
 | HSP gateway order registration | runs once `HSP_APP_KEY` and `HSP_APP_SECRET` are set. We asked HashKey for merchant onboarding, but no credentials had arrived at submission time; the QA gateway and MCP server return Cloudflare 403 without an allowlisted key |
 
-Moving execution to the gateway needs two values in `.env`, `HSP_APP_KEY` and `HSP_APP_SECRET`, and no code changes.
+### Gateway execution (`hsp-gateway` branch)
+
+On this branch the settlement agent hands every signed payment to the HSP gateway instead of relaying it:
+
+1. `POST /api/v1/merchant/orders` registers the receiver's Cart Mandate and returns the checkout `payment_url` (its last path segment is the flow id).
+2. `POST /api/v1/payment/estimate-fee` quotes the amount to authorize.
+3. The payer signs an EIP-3009 `TransferWithAuthorization` valid for five minutes.
+4. `POST /api/v1/payment/pay-mandate` submits `{flow_id, payment_mandate}`: an AP2 payment mandate carrying the base64 x402 v2 "exact" payload and a `user_authorization` JWT that binds the SHA-256 of the cart and of the mandate.
+5. `GET /api/v1/merchant/payments` follows the gateway's state machine to `payment-safe`.
+
+The merchant docs cover steps 1 and 5; steps 2 to 4 follow what the official HashKey Checkout sends (read from its public bundle). Bots, escrow and treasury pay this way with server-held keys; players sign stakes and bonuses in OKX Wallet per payment, while mid-match items stay on the spending mandate so play has no pop-ups. `HSP_EXECUTION=gateway|relay|auto` selects the executor (`auto` uses the gateway once `HSP_APP_KEY` and `HSP_APP_SECRET` are set).
+
+`npm run hsp:mock` starts a local stand-in gateway that applies the same checks (HMAC, ES256K merchant JWT, payload, EIP-3009 signer, user authorization) and broadcasts on a Sepolia fork. On that fork, bot stakes, a player stake and the escrow payout all reached `payment-safe` through `pay-mandate`, and a forged signature was rejected. The real QA gateway has not been called yet: it needs the IP allowlist and credentials.
 
 ## Live testnet match (2026-12-02)
 

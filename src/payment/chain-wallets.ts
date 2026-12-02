@@ -25,7 +25,12 @@ export interface SettlementConfig {
   readonly chainId: number;
   readonly usdc: UsdcDeployment;
   readonly merchantName: string;
-  readonly hspGateway: { readonly url: string; readonly live: boolean };
+  readonly hspGateway: {
+    readonly url: string;
+    readonly live: boolean;
+    /** `gateway`: signed payments are executed by HSP's pay-mandate. */
+    readonly execution?: "gateway" | "relay";
+  };
   readonly agents: {
     readonly escrow: `0x${string}`;
     readonly treasury: `0x${string}`;
@@ -122,7 +127,12 @@ export class ChainRail implements PaymentRail {
   private balanceTimer: number | undefined;
 
   constructor(readonly config: SettlementConfig) {
-    const executor = config.hspGateway.live ? "HSP gateway" : "HSP mandate · agent relay";
+    const executor =
+      config.hspGateway.execution === "gateway"
+        ? "HSP gateway (pay-mandate) · items on mandate"
+        : config.hspGateway.live
+          ? "HSP gateway orders · agent relay"
+          : "HSP mandate · agent relay";
     this.name = `${executor} · ${config.network} USDC`;
     this.accounts.set(ESCROW_ACCOUNT.id, { kind: "server", agent: "settlement", address: config.agents.escrow });
     this.accounts.set(TREASURY_ACCOUNT.id, { kind: "server", agent: "treasury", address: config.agents.treasury });
@@ -167,6 +177,15 @@ export class ChainRail implements PaymentRail {
       this.accounts.delete(seatId);
       this.mandates.delete(seatId);
     }
+  }
+
+  /**
+   * Mixed mode with the HSP gateway: stakes and bonuses are signed per payment
+   * and executed by the gateway; mid-match items stay on the mandate so play
+   * has no pop-ups.
+   */
+  signsPerPayment(purpose: PaymentRequest["purpose"]): boolean {
+    return this.config.hspGateway.execution === "gateway" && (purpose === "stake" || purpose === "bonus");
   }
 
   /** True when the server runs NovaMandate (one signature per session). */
@@ -330,7 +349,7 @@ export class ChainRail implements PaymentRail {
       };
       if (from.kind === "server") {
         view = await api<PaymentView>("/api/agents/pay", { ...common, agent: from.agent });
-      } else if (this.mandatesEnabled) {
+      } else if (this.mandatesEnabled && !this.signsPerPayment(request.purpose)) {
         // The player's payment agent pays under the standing mandate: no pop-up.
         view = await api<PaymentView>("/api/mandates/pay", { ...common, owner: from.address });
       } else {

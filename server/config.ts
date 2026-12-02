@@ -20,6 +20,11 @@ const EnvSchema = z.object({
   HSP_APP_SECRET: z.string().default(""),
   HSP_MERCHANT_KEY_PATH: z.string().default(".secrets/merchant_private_key.pem"),
   HSP_MERCHANT_NAME: z.string().default("Nova Burst"),
+  /**
+   * Who executes signed payments: `gateway` (HSP pay-mandate), `relay` (our
+   * settlement agent) or `auto` (gateway when app key and secret are set).
+   */
+  HSP_EXECUTION: z.enum(["auto", "gateway", "relay"]).default("auto"),
   REGISTRY_ADDRESS: z
     .string()
     .regex(/^(0x[0-9a-fA-F]{40})?$/)
@@ -51,12 +56,21 @@ export interface ServerConfig {
     readonly merchantKeyPem: string | undefined;
     /** True when gateway credentials are configured. */
     readonly live: boolean;
+    /** Resolved executor for signed (EIP-3009) payments. */
+    readonly execution: "gateway" | "relay";
   };
   readonly registryAddress: `0x${string}` | undefined;
   /** NovaMandate contract on the payment network (one-signature spending mandates). */
   readonly mandateAddress: `0x${string}` | undefined;
   readonly port: number;
   readonly allowedOrigins: readonly string[];
+}
+
+function resolveExecution(mode: "auto" | "gateway" | "relay", live: boolean): "gateway" | "relay" {
+  if (mode === "gateway" && !live) {
+    throw new Error("HSP_EXECUTION=gateway needs HSP_APP_KEY and HSP_APP_SECRET");
+  }
+  return mode === "auto" ? (live ? "gateway" : "relay") : mode;
 }
 
 /** Load `.env` (no dotenv dependency) and validate it. */
@@ -94,6 +108,7 @@ export function loadConfig(envPath = ".env"): ServerConfig {
       merchantName: env.HSP_MERCHANT_NAME,
       merchantKeyPem,
       live: env.HSP_APP_KEY !== "" && env.HSP_APP_SECRET !== "",
+      execution: resolveExecution(env.HSP_EXECUTION, env.HSP_APP_KEY !== "" && env.HSP_APP_SECRET !== ""),
     },
     registryAddress: env.REGISTRY_ADDRESS ? (env.REGISTRY_ADDRESS as `0x${string}`) : undefined,
     mandateAddress: env.MANDATE_ADDRESS ? (env.MANDATE_ADDRESS as `0x${string}`) : undefined,

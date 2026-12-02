@@ -10,8 +10,14 @@ import {
 } from "../src/payment/eip3009";
 import { Relayer, type NetworkClients } from "./chain";
 import type { ServerConfig } from "./config";
-import { createCartMandate, type CartMandate } from "./hsp/cart-mandate";
-import { HspMerchantClient } from "./hsp/merchant-client";
+import { createCartMandate, formatUsd, type CartMandate } from "./hsp/cart-mandate";
+import { HspMerchantClient, type GatewayPayment } from "./hsp/merchant-client";
+import {
+  buildPaymentMandate,
+  buildPaymentPayload,
+  flowIdFromPaymentUrl,
+  gatewayAuthorization,
+} from "./hsp/payment-mandate";
 import { MandateService } from "./mandate";
 
 /** Why money moves; mirrors the game's PaymentPurpose. */
@@ -40,7 +46,16 @@ export interface PaymentRecord {
   txHash: `0x${string}` | undefined;
   error: string | undefined;
   /** Gateway order registration result when HSP credentials are configured. */
-  gateway: { readonly paymentUrl?: string; readonly error?: string } | undefined;
+  gateway:
+    | {
+        readonly paymentUrl?: string;
+        /** Checkout flow id (ID3), needed by pay-mandate. */
+        readonly flowId?: string;
+        /** Amount the gateway quoted for authorization (base units, incl. fees). */
+        readonly quote?: string;
+        readonly error?: string;
+      }
+    | undefined;
   readonly executor: string;
   readonly createdAt: number;
   updatedAt: number;
@@ -62,6 +77,18 @@ export interface SpendPolicy {
 export const BOT_POLICY: SpendPolicy = { perTxCap: 1_000_000n, perMatchCap: 8_000_000n };
 const TREASURY_REWARD_CAP = 100_000n;
 const AUTH_TTL_SECONDS = 3600n;
+const GATEWAY_STATES = new Set<HspPaymentState>([
+  "payment-required",
+  "payment-submitted",
+  "payment-verified",
+  "payment-processing",
+  "payment-included",
+  "payment-safe",
+  "payment-finalized",
+  "payment-failed",
+]);
+const GATEWAY_POLL_MS = 2000;
+const GATEWAY_TIMEOUT_MS = 240_000;
 
 interface MatchState {
   readonly participants: Set<string>;
@@ -99,6 +126,11 @@ export class PaymentEngine {
     this.gateway = config.hsp.live
       ? new HspMerchantClient(config.hsp.gatewayUrl, config.hsp.appKey, config.hsp.appSecret)
       : undefined;
+  }
+
+  /** True when signed payments are executed by the HSP gateway (pay-mandate). */
+  get viaGateway(): boolean {
+    return this.config.hsp.execution === "gateway" && this.gateway !== undefined;
   }
 
   get relayerAddress(): `0x${string}` {
@@ -178,16 +210,40 @@ export class PaymentEngine {
       },
       this.config.hsp.merchantKeyPem,
     );
+    const gatewayRun = this.viaGateway && kind === "eip3009";
     const now = BigInt(Math.floor(Date.now() / 1000));
-    const authorization: TransferAuthorization = {
-      from: input.from,
-      to: input.to,
-      value: input.amount.toString(),
-      validAfter: "0",
-      validBefore: (now + AUTH_TTL_SECONDS).toString(),
-      // Binding the EIP-3009 nonce to the payment request id links mandate and transfer.
-      nonce: keccak256(toHex(`${id}:${randomBytes(8).toString("hex")}`)),
-    };
+    let authorization: TransferAuthorization = gatewayRun
+      ? // The gateway checks the authorization the way its own checkout builds it.
+        gatewayAuthorization(input.from, input.to, input.amount)
+      : {
+          from: input.from,
+          to: input.to,
+          value: input.amount.toString(),
+          validAfter: "0",
+          validBefore: (now + AUTH_TTL_SECONDS).toString(),
+          // Binding the EIP-3009 nonce to the payment request id links mandate and transfer.
+          nonce: keccak256(toHex(`${id}:${randomBytes(8).toString("hex")}`)),
+        };
+    let gateway: PaymentRecord["gateway"];
+    if (gatewayRun && this.gateway) {
+      // Register the order (Cart Mandate) and get the amount to authorize.
+      const order = await this.gateway.createOrder(cartMandate);
+      const flowId = flowIdFromPaymentUrl(order.payment_url);
+      const unsigned = buildPaymentPayload({
+        usdc: this.net.usdc,
+        payTo: input.to,
+        amount: input.amount,
+        authorization,
+        signature: "",
+        description: this.config.hsp.merchantName,
+        resourceUrl: order.payment_url,
+      });
+      const quote = await this.gateway.estimateFee(unsigned, id);
+      const quoted = BigInt(quote.token_total_raw || "0");
+      const value = quoted > input.amount ? quoted : input.amount;
+      authorization = { ...authorization, value: value.toString() };
+      gateway = { paymentUrl: order.payment_url, flowId, quote: value.toString() };
+    }
     const record: PaymentRecord = {
       id,
       cartMandateId: cartMandate.contents.id,
@@ -204,8 +260,10 @@ export class PaymentEngine {
       state: "payment-required",
       txHash: undefined,
       error: undefined,
-      gateway: undefined,
-      executor: `${this.gateway ? "hsp-gateway-order+" : ""}${kind === "mandate" ? "mandate-pull" : "agent-relay"}`,
+      gateway,
+      executor: gatewayRun
+        ? "hsp-gateway"
+        : `${this.gateway ? "hsp-gateway-order+" : ""}${kind === "mandate" ? "mandate-pull" : "agent-relay"}`,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -213,7 +271,8 @@ export class PaymentEngine {
     if (input.matchId) {
       this.matches.get(input.matchId)?.paymentIds.push(id);
     }
-    if (this.gateway) {
+    if (this.gateway && !gatewayRun && kind === "eip3009") {
+      // Relay mode with credentials: still register every order with HSP.
       try {
         const order = await this.gateway.createOrder(cartMandate);
         record.gateway = { paymentUrl: order.payment_url };
@@ -250,7 +309,7 @@ export class PaymentEngine {
     }
     this.touch(record, "payment-verified");
     this.trackMatchFlows(record);
-    void this.execute(record);
+    void (record.gateway?.flowId ? this.executeViaGateway(record) : this.execute(record));
     return record;
   }
 
@@ -408,6 +467,88 @@ export class PaymentEngine {
       record.error = shortError(err);
       this.touch(record, "payment-failed");
       console.error(JSON.stringify({ level: "error", msg: "payment execution failed", id: record.id, err: record.error }));
+    }
+  }
+
+  /**
+   * Hand the signed payment to the HSP gateway (`pay-mandate`) exactly as the
+   * official checkout does, then follow its state machine via the merchant
+   * payments API until a terminal state.
+   */
+  private async executeViaGateway(record: PaymentRecord): Promise<void> {
+    const gateway = this.gateway;
+    const authorization = record.authorization;
+    const flowId = record.gateway?.flowId;
+    if (!gateway || !authorization || !flowId || !record.signature) {
+      record.error = "gateway payment is missing its flow, authorization or signature";
+      this.touch(record, "payment-failed");
+      return;
+    }
+    try {
+      const payload = buildPaymentPayload({
+        usdc: this.net.usdc,
+        payTo: record.to,
+        amount: BigInt(authorization.value),
+        authorization,
+        signature: record.signature,
+        description: this.config.hsp.merchantName,
+        resourceUrl: record.gateway?.paymentUrl ?? "",
+      });
+      const mandate = buildPaymentMandate({
+        cartContents: record.cartMandate.contents,
+        payer: record.from,
+        paymentPayload: payload,
+        totalValue: formatUsd(BigInt(authorization.value)),
+      });
+      const submitted = await gateway.payMandate(flowId, mandate);
+      this.applyGatewayState(record, submitted.metadata?.status ?? "payment-submitted", undefined);
+      await this.followGateway(record);
+    } catch (err) {
+      record.error = shortError(err);
+      this.touch(record, "payment-failed");
+      console.error(JSON.stringify({ level: "error", msg: "gateway payment failed", id: record.id, err: record.error }));
+    }
+  }
+
+  private async followGateway(record: PaymentRecord): Promise<void> {
+    const gateway = this.gateway;
+    if (!gateway) {
+      return;
+    }
+    const deadline = Date.now() + GATEWAY_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, GATEWAY_POLL_MS));
+      let payment: GatewayPayment;
+      try {
+        payment = await gateway.queryPayment(record.id);
+      } catch (err) {
+        console.warn(JSON.stringify({ level: "warn", msg: "gateway status poll failed", id: record.id, err: shortError(err) }));
+        continue;
+      }
+      this.applyGatewayState(record, payment.status, payment.tx_signature, payment.status_reason ?? undefined);
+      if (record.state === "payment-safe" || record.state === "payment-finalized" || record.state === "payment-failed") {
+        return;
+      }
+    }
+    record.error = "timed out waiting for the HSP gateway";
+    this.touch(record, "payment-failed");
+  }
+
+  private applyGatewayState(record: PaymentRecord, status: string, txHash: string | undefined, reason?: string): void {
+    if (txHash && /^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+      record.txHash = txHash as `0x${string}`;
+    }
+    if (!GATEWAY_STATES.has(status as HspPaymentState)) {
+      return;
+    }
+    const state = status as HspPaymentState;
+    const wasIncluded = ["payment-included", "payment-safe", "payment-finalized"].includes(record.state);
+    if (state === "payment-failed") {
+      record.error = reason || "rejected by the HSP gateway";
+    }
+    this.touch(record, state);
+    if (!wasIncluded && ["payment-included", "payment-safe", "payment-finalized"].includes(state)) {
+      this.creditEscrow(record);
     }
   }
 

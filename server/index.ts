@@ -139,7 +139,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       chainId: net.usdc.chainId,
       usdc: net.usdc,
       merchantName: config.hsp.merchantName,
-      hspGateway: { url: config.hsp.gatewayUrl, live: config.hsp.live },
+      hspGateway: { url: config.hsp.gatewayUrl, live: config.hsp.live, execution: config.hsp.execution },
       agents: {
         escrow: engine.agents.settlement.address,
         treasury: engine.agents.treasury.address,
