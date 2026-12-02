@@ -1,0 +1,16 @@
+node_modules
+dist
+.env
+.env.*
+.secrets/
+
+# Foundry (contracts/)
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/lib/
+
+# Internal working docs (kept local)
+HACKATHON_PLAN.md
+SUBMISSION.md
+README.ko.md
