@@ -289,8 +289,37 @@ function applyCors(req: IncomingMessage, res: ServerResponse): boolean {
   return false;
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Refuse requests a hostile page could forge from the operator's browser:
+ * - a Host other than loopback (DNS rebinding),
+ * - an Origin that is not allowed (browsers send Origin on cross-site POSTs,
+ *   including "simple" ones that skip the CORS preflight),
+ * - a POST that is not JSON (forces the preflight for any cross-site POST).
+ */
+function rejectForged(req: IncomingMessage, res: ServerResponse): boolean {
+  const host = (req.headers.host ?? "").replace(/:\d+$/, "");
+  const origin = req.headers.origin;
+  const contentType = (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  let reason: string | undefined;
+  if (!LOCAL_HOSTS.has(host)) {
+    reason = "host not allowed";
+  } else if (origin && !config.allowedOrigins.includes(origin)) {
+    reason = "origin not allowed";
+  } else if (req.method === "POST" && contentType !== "application/json") {
+    reason = "content-type must be application/json";
+  }
+  if (!reason) {
+    return false;
+  }
+  console.warn(JSON.stringify({ level: "warn", msg: "request refused", reason, host, origin, path: req.url }));
+  send(res, 403, { error: reason });
+  return true;
+}
+
 const server = createServer((req, res) => {
-  if (applyCors(req, res)) {
+  if (rejectForged(req, res) || applyCors(req, res)) {
     return;
   }
   route(req, res).catch((err: unknown) => {
