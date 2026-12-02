@@ -5,7 +5,7 @@
 <img src="docs/images/gameplay.gif" alt="Nova Burst gameplay: players and AI agents buy items with USDC while the payment feed updates" width="720" />
 
 A space bomb-arena where players and AI agents pay each other in USDC during the match.
-Every stake, item, coin and bonus is an HSP payment, and every match settlement is recorded on-chain.
+Every stake, item, coin and bonus follows the HSP payment flow, and every match settlement is recorded on-chain.
 
 [![Three.js](https://img.shields.io/badge/Three.js-0.170-black?logo=three.js&logoColor=white)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -26,6 +26,8 @@ Every stake, item, coin and bonus is an HSP payment, and every match settlement 
 |---|---|---|
 | NovaMandate | sepolia (11155111) | [`0x8f0b139b9e0D1ACCA40450E3817757Dc3792A4DF`](https://sepolia.etherscan.io/address/0x8f0b139b9e0d1acca40450e3817757dc3792a4df) |
 | NovaSettlementRegistry | sepolia (11155111) | [`0x75B251A8D3D4276dd2C19b903Fafc0a6c401B1c6`](https://sepolia.etherscan.io/address/0x75b251a8d3d4276dd2c19b903fafc0a6c401b1c6) |
+| NovaMandate (HSK testnet) | hashkey-testnet (133) | [`0xe51b3a174761CEe4E05d0692e0676c7377Ae9564`](https://testnet-explorer.hskchain.net/address/0xe51b3a174761cee4e05d0692e0676c7377ae9564) |
+| NovaSettlementRegistry (HSK testnet) | hashkey-testnet (133) | [`0x081318a25da54B0Ccd1E4Ad142312bE67F3aEB70`](https://testnet-explorer.hskchain.net/address/0x081318a25da54b0ccd1e4ad142312be67f3aeb70) |
 | Settlement / escrow agent | Sepolia | `0x6c36Cd2b24c186Ddf2B2b96451e6ABb8bB053E3d` |
 | Treasury agent | Sepolia | `0x6f543c0b514d170f7474b724A9AfdBA6FbceCc20` |
 | Bot agent α | Sepolia | `0x54c834B5C29a3f20083aa7064F3e87bE7bd636D2` |
@@ -50,13 +52,13 @@ Players drop stars, chain star bursts and trap rivals in stasis bubbles. The las
 4. At the end, the winner takes all stakes plus a bonus of twice the total item spend. The losers pay the bonus straight to the winner.
 5. The settlement plan and the hash of every payment are written to a registry contract on the same chain.
 
-Each transfer follows the HSP flow. The receiving agent issues a Cart Mandate with its payment terms, the paying agent authorizes the payment, the settlement agent checks it, and the USDC moves on-chain.
+Each transfer follows the HSP flow. The receiving agent issues a Cart Mandate with its payment terms, the paying agent authorizes the payment, the settlement agent checks it, and the USDC moves on-chain. Until HSP gateway credentials arrive, our settlement agent does the checking and execution; see [HSP integration status](#hsp-integration-status).
 
 ## Networks
 
 During the hackathon everything runs on Ethereum Sepolia: USDC payments, the `NovaMandate` contract and the `NovaSettlementRegistry`. This follows the organizers' testnet guide, which points teams to Circle's official test USDC on Sepolia and allows contract deployment there for the hackathon. Keeping payments, mandates and settlement records on one chain means every record can be checked against its payments on the same explorer.
 
-After the hackathon the plan is to migrate all three to HashKey Chain mainnet (chain 177) with HashKey Chain USDC. The payment network is a setting (`PAYMENT_CHAIN`), and the contracts deploy unchanged.
+After the hackathon the plan is to migrate all three to HashKey Chain mainnet (chain 177) with HashKey Chain USDC. The payment network is a setting (`PAYMENT_CHAIN`), and the contracts deploy unchanged. Both contracts are already deployed on HashKey Chain testnet against its HSP-listed USDC (`0x8FE3...53c6`) as a migration check; the two "(HSK testnet)" rows in the table above. `npm run mandate:deploy:hsk` and `npm run registry:deploy:hsk` redeploy them.
 
 ## Why a game
 
@@ -90,7 +92,7 @@ The settlement rule is a pure function in `src/payment/settlement.ts`. **The win
 ## Agents
 
 - **Bot agents α, β and γ.** Server-held wallets that decide when to buy: an upgrade when they can afford it, an escape pin when trapped (Hard bots buy one 95% of the time). A SpendGuard-style policy, modelled on `@hsp/mcp`, caps each payment and each match and allows only this match's participants, escrow and treasury as recipients.
-- **Player and payment agent.** The player connects OKX Wallet with Connect Wallet (top right) and signs one gasless EIP-2612 permit for the `NovaMandate` contract. After that the payment agent pays stakes, items and bonuses without pop-ups. `NovaMandate` checks on-chain that each pull stays within the budget, happens before the expiry, and goes only to escrow, treasury or a registered match participant. Unused budget stays in the wallet, winnings go straight to it, and a second gasless signature revokes the mandate. The game creates and stores no keys. The same button switches the wallet to the payment network and opens the test USDC faucet.
+- **Player and payment agent.** The player connects OKX Wallet with Connect Wallet (top right) and signs one gasless EIP-2612 permit for the `NovaMandate` contract. After that the payment agent pays stakes, items and bonuses without pop-ups. `NovaMandate` checks on-chain that each pull stays within the budget, happens before the expiry, and goes only to escrow, treasury or a registered match participant. Unused budget stays in the wallet, winnings go straight to it, and a second gasless signature revokes the mandate. The mandate plays the role of the intent mandate in HSP's agent payment model: the user signs the spending terms once and the agent pays within them. The game also keeps the per-payment path, where the wallet signs an EIP-3009 Payment Mandate for each payment (used when `MANDATE_ADDRESS` is empty); that path is the one the HSP gateway executes. The game creates and stores no keys. The same button switches the wallet to the payment network and opens the test USDC faucet.
 - **Escrow and settlement agent.** Receives stakes, pays out the pot, relays payments and writes the settlement record. It starts a match only after every stake is mined.
 - **Treasury agent.** Receives item payments and pays small, capped coin rewards.
 

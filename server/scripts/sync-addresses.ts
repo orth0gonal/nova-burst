@@ -25,21 +25,24 @@ interface ContractEntry {
   readonly deployTx: string;
   readonly deployedAt: string;
   readonly explorer: string;
-  /** `.env` variable the settlement server reads it from. */
-  readonly envVar: string;
+  /** `.env` variable the settlement server reads it from (live deployments only). */
+  readonly envVar?: string;
 }
 
 interface ContractSource {
+  /** Key in deployments.json and the README table. */
+  readonly key: string;
   readonly name: string;
   readonly script: string;
   readonly chainId: number;
   readonly network: string;
   readonly explorer: string;
-  readonly envVar: string;
+  readonly envVar?: string;
 }
 
 const CONTRACTS: readonly ContractSource[] = [
   {
+    key: "NovaMandate",
     name: "NovaMandate",
     script: "DeployMandate.s.sol",
     chainId: 11155111,
@@ -48,12 +51,30 @@ const CONTRACTS: readonly ContractSource[] = [
     envVar: "MANDATE_ADDRESS",
   },
   {
+    key: "NovaSettlementRegistry",
     name: "NovaSettlementRegistry",
     script: "Deploy.s.sol",
     chainId: 11155111,
     network: "sepolia",
     explorer: "https://sepolia.etherscan.io",
     envVar: "REGISTRY_ADDRESS",
+  },
+  // HashKey Chain testnet copies: mainnet-migration readiness, not used live.
+  {
+    key: "NovaMandate (HSK testnet)",
+    name: "NovaMandate",
+    script: "DeployMandate.s.sol",
+    chainId: 133,
+    network: "hashkey-testnet",
+    explorer: "https://testnet-explorer.hskchain.net",
+  },
+  {
+    key: "NovaSettlementRegistry (HSK testnet)",
+    name: "NovaSettlementRegistry",
+    script: "Deploy.s.sol",
+    chainId: 133,
+    network: "hashkey-testnet",
+    explorer: "https://testnet-explorer.hskchain.net",
   },
 ];
 
@@ -80,7 +101,7 @@ function fromBroadcast(source: ContractSource): ContractEntry | undefined {
     deployTx: tx.hash,
     deployedAt: new Date(run.timestamp).toISOString(),
     explorer: `${source.explorer}/address/${tx.contractAddress}`,
-    envVar: source.envVar,
+    ...(source.envVar ? { envVar: source.envVar } : {}),
   };
 }
 
@@ -122,7 +143,7 @@ function main(): void {
   for (const source of CONTRACTS) {
     const fresh = fromBroadcast(source);
     if (fresh) {
-      contracts[source.name] = fresh;
+      contracts[source.key] = fresh;
     }
   }
 
@@ -153,7 +174,7 @@ function main(): void {
   console.log(`${OUT} updated (${Object.keys(contracts).join(", ") || "no contracts"})`);
 
   for (const entry of Object.values(contracts)) {
-    if (readEnvVar(entry.envVar)?.toLowerCase() !== entry.address.toLowerCase()) {
+    if (entry.envVar && readEnvVar(entry.envVar)?.toLowerCase() !== entry.address.toLowerCase()) {
       writeEnvVar(entry.envVar, entry.address);
     }
   }
