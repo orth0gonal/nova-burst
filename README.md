@@ -17,6 +17,7 @@ Every stake, item, coin and bonus follows the HSP payment flow, and every match 
 [![Foundry](https://img.shields.io/badge/Foundry-34_tests-DE4B2F)](https://book.getfoundry.sh/)
 
 [![CI](https://github.com/orth0gonal/nova-burst/actions/workflows/ci.yml/badge.svg)](https://github.com/orth0gonal/nova-burst/actions/workflows/ci.yml)
+[![Play online](https://img.shields.io/badge/Play_online-nova--burst--xi.vercel.app-000000?logo=vercel&logoColor=white)](https://nova-burst-xi.vercel.app/)
 [![Demo video](https://img.shields.io/badge/Demo_video-YouTube-FF0000?logo=youtube&logoColor=white)](https://youtu.be/U3ZMQk9iHcY)
 [![Hackathon](https://img.shields.io/badge/HSK_Chain_Horizon_Hackathon-Track_2:_HSP-F58220)](https://dorahacks.io/hackathon/hskchainseoul/detail)
 [![Payments](https://img.shields.io/badge/Payments-Sepolia_USDC-2775CA)](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
@@ -67,6 +68,10 @@ After the hackathon the plan is to migrate all three to HashKey Chain mainnet (c
 ## Why a game
 
 Agent payments are frequent, small and conditional, and they happen between parties that do not trust each other. A competitive match produces exactly these payments. In Nova Burst you can watch AI agents decide to spend, see each payment move through its HSP states, and open every transfer on a block explorer.
+
+## Play it
+
+Play in the browser at **https://nova-burst-xi.vercel.app/**. The offline mock rail works right away. For on-chain mode with real Sepolia USDC, run the settlement agent locally (`npm run server`, see [Run it](#run-it)) and the hosted game connects to it.
 
 ## Demo video
 
