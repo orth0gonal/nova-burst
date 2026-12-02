@@ -67,11 +67,25 @@ const SETTLED = new Set(["payment-included", "payment-safe", "payment-finalized"
 const POLL_MS = 2500;
 const BALANCE_MS = 6000;
 
+/** Settlement agent the hosted game looks for on the player's own machine. */
+export const LOCAL_AGENT_URL = "http://localhost:8787";
+
 /**
- * Settlement agent base URL. Empty means same origin (the Vite dev proxy);
- * a hosted build can point `VITE_API_BASE` at a deployed settlement agent.
+ * Settlement agent base URL. `VITE_API_BASE` wins; on localhost it is the
+ * same origin (the Vite dev proxy); a hosted build calls the agent the
+ * player runs locally with `npm run server`.
  */
-const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "");
+function apiBase(): string {
+  const configured = import.meta.env.VITE_API_BASE;
+  if (configured) {
+    return configured.replace(/\/$/, "");
+  }
+  const host = typeof window === "undefined" ? "localhost" : window.location.hostname;
+  return host === "localhost" || host === "127.0.0.1" ? "" : LOCAL_AGENT_URL;
+}
+
+const API_BASE = apiBase();
+
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {

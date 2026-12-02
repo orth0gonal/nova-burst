@@ -29,6 +29,8 @@ const EnvSchema = z.object({
     .regex(/^(0x[0-9a-fA-F]{40})?$/)
     .default(""),
   SERVER_PORT: z.coerce.number().int().default(8787),
+  /** Browser origins allowed to call the agent (the hosted game uses the local agent). */
+  ALLOWED_ORIGINS: z.string().default("http://localhost:5173,http://127.0.0.1:5173,https://nova-burst-xi.vercel.app"),
 });
 
 /** Validated server configuration. */
@@ -54,6 +56,7 @@ export interface ServerConfig {
   /** NovaMandate contract on the payment network (one-signature spending mandates). */
   readonly mandateAddress: `0x${string}` | undefined;
   readonly port: number;
+  readonly allowedOrigins: readonly string[];
 }
 
 /** Load `.env` (no dotenv dependency) and validate it. */
@@ -95,5 +98,6 @@ export function loadConfig(envPath = ".env"): ServerConfig {
     registryAddress: env.REGISTRY_ADDRESS ? (env.REGISTRY_ADDRESS as `0x${string}`) : undefined,
     mandateAddress: env.MANDATE_ADDRESS ? (env.MANDATE_ADDRESS as `0x${string}`) : undefined,
     port: env.SERVER_PORT,
+    allowedOrigins: env.ALLOWED_ORIGINS.split(",").map(o => o.trim().replace(/\/$/, "")).filter(Boolean),
   };
 }

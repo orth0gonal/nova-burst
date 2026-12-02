@@ -263,7 +263,36 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   throw new HttpError(404, "not found");
 }
 
+/**
+ * CORS for the hosted game: an https page on an allowed origin may call this
+ * agent on localhost. Chrome's Private Network Access asks a public page for
+ * explicit consent (`Access-Control-Allow-Private-Network`) before reaching
+ * a loopback address.
+ */
+function applyCors(req: IncomingMessage, res: ServerResponse): boolean {
+  const origin = req.headers.origin;
+  if (origin && config.allowedOrigins.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "content-type");
+    res.setHeader("Access-Control-Max-Age", "600");
+    if (req.headers["access-control-request-private-network"] === "true") {
+      res.setHeader("Access-Control-Allow-Private-Network", "true");
+    }
+  }
+  if (req.method === "OPTIONS") {
+    res.writeHead(origin && config.allowedOrigins.includes(origin) ? 204 : 403);
+    res.end();
+    return true;
+  }
+  return false;
+}
+
 const server = createServer((req, res) => {
+  if (applyCors(req, res)) {
+    return;
+  }
   route(req, res).catch((err: unknown) => {
     const status = err instanceof HttpError ? err.status : 500;
     const message = err instanceof Error ? err.message.split("\n")[0] : String(err);

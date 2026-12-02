@@ -68,13 +68,8 @@ class App {
         this.chainStore ??= await ChainWallets.connect();
         this.store = this.chainStore;
       } catch (err) {
-        console.error("Settlement agent unreachable", err);
-        window.alert(
-          tr(
-            "정산 에이전트 서버에 연결할 수 없습니다.\n온체인 모드는 로컬에서 `npm run server`를 실행해야 합니다 (README 참고). 오프라인 모의 레일은 바로 플레이할 수 있습니다.",
-            "Cannot reach the settlement agent server.\nOn-chain mode needs `npm run server` running locally (see the README). The offline mock rail works right away.",
-          ),
-        );
+        console.warn("Settlement agent unreachable", err);
+        this.showOnchainHelp();
         this.store = this.mockStore;
         mode = "mock";
       }
@@ -86,6 +81,47 @@ class App {
     }
     this.walletButton.render();
     this.refreshMenu();
+  }
+
+  /** Explain how to use on-chain mode when no settlement agent answers. */
+  private showOnchainHelp(): void {
+    document.querySelector(".onchain-help")?.remove();
+    const close = (): void => panel.remove();
+    const link = (href: string, label: string): HTMLElement =>
+      h("a", { class: "button-link", href, target: "_blank", rel: "noreferrer" }, label);
+    const panel = h(
+      "div",
+      { class: "overlay onchain-help", onclick: (e: Event) => e.target === panel && close() },
+      h(
+        "div",
+        { class: "panel", style: { maxWidth: "560px" } },
+        h("h2", { style: { fontFamily: "var(--display)", marginTop: "0" } }, tr("온체인 모드", "On-chain mode")),
+        h(
+          "p",
+          {},
+          tr(
+            "온체인 모드는 Sepolia USDC로 실제 결제합니다. 에이전트 키를 가진 정산 에이전트가 필요해서, 이 사이트는 내 컴퓨터에서 실행 중인 정산 에이전트(localhost:8787)에 연결합니다.",
+            "On-chain mode makes real Sepolia USDC payments. It needs the settlement agent, which holds the agent keys, so this site connects to an agent running on your own machine (localhost:8787).",
+          ),
+        ),
+        h(
+          "p",
+          { class: "note" },
+          tr(
+            "저장소를 받아 .env를 채우고 `npm run server`를 실행한 뒤 다시 누르세요. 오프라인 모의 레일은 지금 바로 플레이할 수 있습니다.",
+            "Clone the repo, fill in .env and run `npm run server`, then try again. The offline mock rail works right away.",
+          ),
+        ),
+        h(
+          "div",
+          { class: "row", style: { justifyContent: "center", flexWrap: "wrap" } },
+          link("https://youtu.be/U3ZMQk9iHcY", tr("▶ 온체인 데모 영상", "▶ Watch the on-chain demo")),
+          link("https://github.com/orth0gonal/nova-burst#run-it", tr("실행 방법 (README)", "How to run it (README)")),
+          h("button", { class: "primary", onclick: close }, tr("모의 레일로 플레이", "Play on the mock rail")),
+        ),
+      ),
+    );
+    document.body.append(panel);
   }
 
   /** On-chain store for the Connect Wallet button, switching rails if needed. */
