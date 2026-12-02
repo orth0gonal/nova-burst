@@ -2,6 +2,8 @@
 
 <div align="center">
 
+<img src="docs/brand/nova-burst-icon-512.png" alt="Nova Burst logo" width="120" />
+
 <img src="docs/images/gameplay.gif" alt="Nova Burst gameplay: players and AI agents buy items with USDC while the payment feed updates" width="720" />
 
 A space bomb-arena where players and AI agents pay each other in USDC during the match.
