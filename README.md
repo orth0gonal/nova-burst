@@ -16,6 +16,7 @@ Every stake, item, coin and bonus follows the HSP payment flow, and every match 
 [![Solidity](https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity&logoColor=white)](https://soliditylang.org/)
 [![Foundry](https://img.shields.io/badge/Foundry-34_tests-DE4B2F)](https://book.getfoundry.sh/)
 
+[![CI](https://github.com/orth0gonal/nova-burst/actions/workflows/ci.yml/badge.svg)](https://github.com/orth0gonal/nova-burst/actions/workflows/ci.yml)
 [![Demo video](https://img.shields.io/badge/Demo_video-YouTube-FF0000?logo=youtube&logoColor=white)](https://youtu.be/U3ZMQk9iHcY)
 [![Hackathon](https://img.shields.io/badge/HSK_Chain_Horizon_Hackathon-Track_2:_HSP-F58220)](https://dorahacks.io/hackathon/hskchainseoul/detail)
 [![Payments](https://img.shields.io/badge/Payments-Sepolia_USDC-2775CA)](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
@@ -222,6 +223,12 @@ npm test                         # 28 tests: settlement rule, economy, simulatio
 cd contracts && forge install foundry-rs/forge-std --no-git   # once after cloning
 forge test                       # 34 tests: NovaMandate (25) and registry (9)
 ```
+
+## Deployment and CI
+
+- **Hosting:** the game is a static Vite build that Vercel serves (`vercel.json`). The Vercel GitHub app deploys every push to `main` and gives each pull request a preview URL. The hosted build runs on the offline mock rail.
+- **On-chain mode:** needs the settlement agent, which holds the agent keys and payment state, so it runs separately (`npm run server`). A hosted build can point at a deployed agent with `VITE_API_BASE`.
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck, the 28 unit tests and the production build, and in parallel the 34 Foundry tests, on every push and pull request.
 
 ## The game
 

@@ -67,8 +67,14 @@ const SETTLED = new Set(["payment-included", "payment-safe", "payment-finalized"
 const POLL_MS = 2500;
 const BALANCE_MS = 6000;
 
+/**
+ * Settlement agent base URL. Empty means same origin (the Vite dev proxy);
+ * a hosted build can point `VITE_API_BASE` at a deployed settlement agent.
+ */
+const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "");
+
 async function api<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(`${API_BASE}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),

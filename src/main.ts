@@ -71,8 +71,8 @@ class App {
         console.error("Settlement agent unreachable", err);
         window.alert(
           tr(
-            "정산 에이전트 서버에 연결할 수 없습니다.\n터미널에서 `npm run server`를 실행한 뒤 다시 시도하세요.",
-            "Cannot reach the settlement agent server.\nRun `npm run server` in a terminal and try again.",
+            "정산 에이전트 서버에 연결할 수 없습니다.\n온체인 모드는 로컬에서 `npm run server`를 실행해야 합니다 (README 참고). 오프라인 모의 레일은 바로 플레이할 수 있습니다.",
+            "Cannot reach the settlement agent server.\nOn-chain mode needs `npm run server` running locally (see the README). The offline mock rail works right away.",
           ),
         );
         this.store = this.mockStore;
