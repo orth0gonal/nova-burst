@@ -16,7 +16,7 @@ const config = loadConfig();
 const net = networkClients(config.paymentNetwork, config.rpc[config.paymentNetwork]);
 const engine = new PaymentEngine(config, net);
 const registry = config.registryAddress
-  ? new RegistryWriter(config.registryAddress, config.keys.settlement, config.rpc["hashkey-testnet"])
+  ? new RegistryWriter(config.registryAddress, config.keys.settlement, net, config.rpc[net.network])
   : undefined;
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/).transform(a => a as `0x${string}`);
@@ -150,7 +150,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
         ? { address: engine.mandates.address, explorer: `${net.usdc.explorerAddress}${engine.mandates.address}` }
         : undefined,
       registry: registry
-        ? { address: registry.address, chainId: 133, explorer: `https://testnet-explorer.hskchain.net/address/${registry.address}` }
+        ? { address: registry.address, chainId: net.usdc.chainId, explorer: `${net.usdc.explorerAddress}${registry.address}` }
         : undefined,
     });
     return;
@@ -256,7 +256,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     send(res, 200, {
       ...result,
       paymentTxCount: txs.length,
-      explorerUrl: `https://testnet-explorer.hskchain.net/tx/${result.txHash}`,
+      explorerUrl: `${net.usdc.explorerTx}${result.txHash}`,
     });
     return;
   }

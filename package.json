@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p server/tsconfig.json",
     "server": "tsx server/index.ts",
     "agents:fund": "tsx server/scripts/fund-agents.ts",
-    "registry:deploy": "cd contracts && set -a && . ../.env && set +a && forge script script/Deploy.s.sol --rpc-url https://testnet.hsk.xyz --broadcast --skip-simulation --gas-estimate-multiplier 120 --chain-id 133 && cd .. && npm run -s addresses:sync",
+    "registry:deploy": "cd contracts && set -a && . ../.env && set +a && forge script script/Deploy.s.sol --rpc-url \"${SEPOLIA_RPC:-https://ethereum-sepolia-rpc.publicnode.com}\" --broadcast --skip-simulation --gas-estimate-multiplier 120 --chain-id 11155111 && cd .. && npm run -s addresses:sync",
     "mandate:deploy": "cd contracts && set -a && . ../.env && set +a && forge script script/DeployMandate.s.sol --rpc-url \"${SEPOLIA_RPC:-https://ethereum-sepolia-rpc.publicnode.com}\" --broadcast --skip-simulation --gas-estimate-multiplier 120 --chain-id 11155111 && cd .. && npm run -s addresses:sync",
     "addresses:sync": "tsx server/scripts/sync-addresses.ts"
   },

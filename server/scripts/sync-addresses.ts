@@ -50,9 +50,9 @@ const CONTRACTS: readonly ContractSource[] = [
   {
     name: "NovaSettlementRegistry",
     script: "Deploy.s.sol",
-    chainId: 133,
-    network: "hashkey-testnet",
-    explorer: "https://testnet-explorer.hskchain.net",
+    chainId: 11155111,
+    network: "sepolia",
+    explorer: "https://sepolia.etherscan.io",
     envVar: "REGISTRY_ADDRESS",
   },
 ];

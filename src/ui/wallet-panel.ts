@@ -142,7 +142,7 @@ function chainRows(store: ChainWallets): HTMLElement[] {
     `${tr("결제 레일", "Payment rail")}: ${store.rail.name} · ${tr("머천트", "merchant")} "${cfg.merchantName}"`,
     cfg.registry ? " · " : "",
     cfg.registry
-      ? h("a", { href: cfg.registry.explorer, target: "_blank", rel: "noreferrer" }, tr("HSK 정산 레지스트리", "HSK settlement registry"))
+      ? h("a", { href: cfg.registry.explorer, target: "_blank", rel: "noreferrer" }, tr("정산 레지스트리", "Settlement registry"))
       : "",
   );
   return hint ? [...seats, hint, bots, railInfo] : [...seats, bots, railInfo];

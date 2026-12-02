@@ -151,7 +151,7 @@ function paymentLabel(r: PaymentReceipt, match: MatchController): HTMLElement {
 
 /**
  * On-chain evidence for judges: every HSP payment of the match with its live
- * state and explorer link, plus the HashKey Chain registry record.
+ * state and explorer link, plus the on-chain settlement registry record.
  */
 function proofPanel(result: SettlementResult, match: MatchController): HTMLElement {
   const body = h("div", { class: "transfers" });
@@ -193,8 +193,8 @@ function proofPanel(result: SettlementResult, match: MatchController): HTMLEleme
       "div",
       { class: "formula" },
       tr(
-        `✅ HashKey Chain 정산 레지스트리에 기록됨 (결제 tx ${result.record.paymentTxCount}건) `,
-        `✅ Recorded in the HashKey Chain settlement registry (${result.record.paymentTxCount} payment txs) `,
+        `✅ 온체인 정산 레지스트리에 기록됨 (결제 tx ${result.record.paymentTxCount}건) `,
+        `✅ Recorded in the on-chain settlement registry (${result.record.paymentTxCount} payment txs) `,
       ),
       h("a", { href: result.record.explorerUrl, target: "_blank", rel: "noreferrer" }, tr("기록 tx ↗", "record tx ↗")),
     );

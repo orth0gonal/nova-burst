@@ -5,7 +5,7 @@
 <img src="docs/images/gameplay.gif" alt="Nova Burst gameplay: players and AI agents buy items with USDC while the payment feed updates" width="720" />
 
 A space bomb-arena where players and AI agents pay each other in USDC during the match.
-Every stake, item, coin and bonus is an HSP payment, and every match settlement is recorded on HashKey Chain.
+Every stake, item, coin and bonus is an HSP payment, and every match settlement is recorded on-chain.
 
 [![Three.js](https://img.shields.io/badge/Three.js-0.170-black?logo=three.js&logoColor=white)](https://threejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -16,7 +16,8 @@ Every stake, item, coin and bonus is an HSP payment, and every match settlement 
 
 [![Hackathon](https://img.shields.io/badge/HSK_Chain_Horizon_Hackathon-Track_2:_HSP-F58220)](https://dorahacks.io/hackathon/hskchainseoul/detail)
 [![Payments](https://img.shields.io/badge/Payments-Sepolia_USDC-2775CA)](https://sepolia.etherscan.io/address/0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238)
-[![Settlement record](https://img.shields.io/badge/Settlement_record-HashKey_Chain_testnet-5B3FD6)](https://testnet-explorer.hskchain.net/address/0x081318a25da54B0Ccd1E4Ad142312bE67F3aEB70)
+[![Settlement record](https://img.shields.io/badge/Settlement_record-Sepolia-627EEA)](https://sepolia.etherscan.io/address/0x75B251A8D3D4276dd2C19b903Fafc0a6c401B1c6)
+[![Mainnet target](https://img.shields.io/badge/Mainnet_target-HashKey_Chain-5B3FD6)](https://hskchain.net/)
 
 ### Deployed contracts and agents
 
@@ -24,7 +25,7 @@ Every stake, item, coin and bonus is an HSP payment, and every match settlement 
 | Contract / agent | Network | Address |
 |---|---|---|
 | NovaMandate | sepolia (11155111) | [`0x8f0b139b9e0D1ACCA40450E3817757Dc3792A4DF`](https://sepolia.etherscan.io/address/0x8f0b139b9e0d1acca40450e3817757dc3792a4df) |
-| NovaSettlementRegistry | hashkey-testnet (133) | [`0x081318a25da54B0Ccd1E4Ad142312bE67F3aEB70`](https://testnet-explorer.hskchain.net/address/0x081318a25da54b0ccd1e4ad142312be67f3aeb70) |
+| NovaSettlementRegistry | sepolia (11155111) | [`0x75B251A8D3D4276dd2C19b903Fafc0a6c401B1c6`](https://sepolia.etherscan.io/address/0x75b251a8d3d4276dd2c19b903fafc0a6c401b1c6) |
 | Settlement / escrow agent | Sepolia | `0x6c36Cd2b24c186Ddf2B2b96451e6ABb8bB053E3d` |
 | Treasury agent | Sepolia | `0x6f543c0b514d170f7474b724A9AfdBA6FbceCc20` |
 | Bot agent α | Sepolia | `0x54c834B5C29a3f20083aa7064F3e87bE7bd636D2` |
@@ -47,9 +48,15 @@ Players drop stars, chain star bursts and trap rivals in stasis bubbles. The las
 2. At the start, every player pays a stake into escrow.
 3. During the match, players buy items with USDC micropayments and pick up USDC coins. The AI agents decide on their own when to buy.
 4. At the end, the winner takes all stakes plus a bonus of twice the total item spend. The losers pay the bonus straight to the winner.
-5. The settlement plan and the hash of every payment are written to a registry contract on HashKey Chain.
+5. The settlement plan and the hash of every payment are written to a registry contract on the same chain.
 
 Each transfer follows the HSP flow. The receiving agent issues a Cart Mandate with its payment terms, the paying agent authorizes the payment, the settlement agent checks it, and the USDC moves on-chain.
+
+## Networks
+
+During the hackathon everything runs on Ethereum Sepolia: USDC payments, the `NovaMandate` contract and the `NovaSettlementRegistry`. This follows the organizers' testnet guide, which points teams to Circle's official test USDC on Sepolia and allows contract deployment there for the hackathon. Keeping payments, mandates and settlement records on one chain means every record can be checked against its payments on the same explorer.
+
+After the hackathon the plan is to migrate all three to HashKey Chain mainnet (chain 177) with HashKey Chain USDC. The payment network is a setting (`PAYMENT_CHAIN`), and the contracts deploy unchanged.
 
 ## Why a game
 
@@ -65,7 +72,7 @@ Agent payments are frequent, small and conditional, and they happen between part
 | **Match with live payment feed** | **Settlement report** |
 | <img src="docs/images/gameplay.png" alt="Match HUD, shop and A2A payment feed" /> | <img src="docs/images/result-mock.png" alt="Result screen with match P&L and settlement transactions" /> |
 
-The settlement report above comes from the offline rail. In on-chain mode the same screen adds an on-chain proof panel with the HSP state and explorer link of every payment, plus the HashKey Chain record.
+The settlement report above comes from the offline rail. In on-chain mode the same screen adds an on-chain proof panel with the HSP state and explorer link of every payment, plus the registry record.
 
 ## How the money moves in one match
 
@@ -76,7 +83,7 @@ The settlement report above comes from the offline rail. In on-chain mode the sa
 | Coin pickup | treasury → player: 0.05 USDC | treasury agent | same |
 | Match end, pot | escrow → winner: all stakes | escrow agent, limited to stakes this match deposited on-chain | same |
 | Match end, A2A bonus | each loser → winner: 2 × total item spend, split equally | the loser's own agent, against the winner's payment terms | same |
-| Proof | plan hash and payment tx hashes → NovaSettlementRegistry | settlement agent | `MatchSettled` event |
+| Proof | plan hash and payment tx hashes → NovaSettlementRegistry (Sepolia) | settlement agent | `MatchSettled` event |
 
 The settlement rule is a pure function in `src/payment/settlement.ts`. **The winner receives the sum of all stakes plus 2 × the total item spend, and the losers pay the bonus.** A draw refunds the stakes. A loser is never charged more than its balance; the shortfall is recorded instead. Each player's match P&L equals the change in its wallet balance, and `tests/settlement.test.ts` checks this against the live match below.
 
@@ -96,7 +103,7 @@ sequenceDiagram
     participant G as HSP Gateway (QA)
     participant M as NovaMandate (Sepolia)
     participant C as Sepolia USDC
-    participant R as NovaSettlementRegistry<br/>(HashKey Chain)
+    participant R as NovaSettlementRegistry<br/>(Sepolia)
     W->>S: once: EIP-2612 permit (budget, expiry)
     S->>M: openMandate(permit)
     Note over S: match start: registerMatch(participants), wait for the block
@@ -143,9 +150,11 @@ Moving execution to the gateway needs two values in `.env`, `HSP_APP_KEY` and `H
 
 ## Live testnet match (2026-12-02)
 
-One single-player match on Sepolia USDC, recorded on HashKey Chain testnet in [this `recordSettlement` transaction](https://testnet-explorer.hskchain.net/tx/0x0e7bb1087fcc5ec2aceeb1558d04f6076f94dc53847043f0d431b09ace164f81). Player 1 won. The pot was 4.00 USDC and the bonus 1.70 (2 × 0.85 of item spend), over 13 payments. Player 1 signed one mandate in OKX Wallet before the match and saw no wallet pop-up during it.
+One single-player match on Sepolia USDC. Player 1 won. The pot was 4.00 USDC and the bonus 1.70 (2 × 0.85 of item spend), over 13 payments. Player 1 signed one mandate in OKX Wallet before the match and saw no wallet pop-up during it.
 
 Player 1's wallet went from 2.916666 to 6.916666 USDC, a gain of 4.00. That equals its P&L: 4 pot − 1 stake + 1.70 bonus − 0.75 items + 0.05 coin.
+
+This match ran before the registry moved to Sepolia, so its settlement record is on an earlier HashKey Chain testnet registry ([`recordSettlement` tx](https://testnet-explorer.hskchain.net/tx/0x0e7bb1087fcc5ec2aceeb1558d04f6076f94dc53847043f0d431b09ace164f81)). Matches from now on are recorded in the Sepolia registry listed at the top.
 
 | Purpose | Flow | USDC | Sepolia tx |
 |---|---|---|---|
@@ -163,7 +172,7 @@ Player 1's wallet went from 2.916666 to 6.916666 USDC, a gain of 4.00. That equa
 | A2A bonus | Agent β → Player 1 | 0.566667 | [`0xdd658f68...`](https://sepolia.etherscan.io/tx/0xdd658f685316d10b1401d4a8320d9f43240f8430615a549e9ad0460366ac8f5a) |
 | A2A bonus | Agent γ → Player 1 | 0.566666 | [`0x7fa15080...`](https://sepolia.etherscan.io/tx/0x7fa1508060434867dc8c611cd62b5e745fe67e6b892ccc870f0b3aadc72a7238) |
 
-Before going live we ran full matches on local forks of Sepolia (with the real Circle USDC contract) and HashKey Chain testnet. One fork match made 6 HSP payments that all reached `payment-safe`; balances matched to the micro-unit, and the registry stored one `MatchSettled` record with all 6 hashes. A second fork run with 12-second blocks, Sepolia's block time, confirmed that a match starts only after every stake is mined.
+Before going live we ran full matches on local forks of Sepolia (with the real Circle USDC contract). One fork match made 6 HSP payments that all reached `payment-safe`; balances matched to the micro-unit, and the registry stored one `MatchSettled` record with all 6 hashes. A second fork run with 12-second blocks, Sepolia's block time, confirmed that a match starts only after every stake is mined.
 
 ## Run it
 
@@ -176,11 +185,11 @@ On-chain mode reads `.env` in the project root. Use fresh testnet keys only, for
 
 | Variable | Purpose |
 |---|---|
-| `SETTLEMENT_AGENT_KEY` | escrow, relayer and registry settler; needs Sepolia ETH and HSK testnet gas |
+| `SETTLEMENT_AGENT_KEY` | escrow, relayer and registry settler; needs Sepolia ETH for gas |
 | `TREASURY_AGENT_KEY` | receives item payments, pays coin rewards |
 | `BOT1_KEY`, `BOT2_KEY`, `BOT3_KEY` | wallets of Agent α, β and γ |
 | `PAYMENT_CHAIN` | `sepolia` (default) or `hashkey-testnet` |
-| `SEPOLIA_RPC`, `HSK_TESTNET_RPC` | RPC URLs; public endpoints by default |
+| `SEPOLIA_RPC`, `HSK_TESTNET_RPC` | RPC URLs, public endpoints by default; the HashKey Chain one is used only when `PAYMENT_CHAIN=hashkey-testnet` |
 | `MANDATE_ADDRESS`, `REGISTRY_ADDRESS` | contract addresses; the deploy scripts fill them in |
 | `HSP_GATEWAY_URL`, `HSP_APP_KEY`, `HSP_APP_SECRET`, `HSP_MERCHANT_NAME` | HSP merchant gateway; leave key and secret empty to use the agent relay |
 | `HSP_MERCHANT_KEY_PATH` | secp256k1 merchant key (PEM) that signs Cart Mandates, default `.secrets/merchant_private_key.pem` |
@@ -190,13 +199,13 @@ On-chain mode reads `.env` in the project root. Use fresh testnet keys only, for
 openssl ecparam -name secp256k1 -genkey -noout -out .secrets/merchant_private_key.pem
 npm run server                   # settlement agent on :8787 (Vite proxies /api)
 npm run mandate:deploy           # deploy NovaMandate to Sepolia
-npm run registry:deploy          # deploy NovaSettlementRegistry to HSK testnet
+npm run registry:deploy          # deploy NovaSettlementRegistry to Sepolia
 npm run agents:fund -- 3         # top each bot up to 3 USDC from the settlement agent
 ```
 
 Both deploy scripts update `deployments.json`, `.env` and the address table at the top of this file.
 
-Funding: send Sepolia ETH (relayer gas) and HSK testnet HSK (registry gas) to the settlement agent. Get Sepolia USDC from the [Circle faucet](https://faucet.circle.com) for the settlement agent, which funds the bots, and for your OKX wallet.
+Funding: send Sepolia ETH (gas for relaying and registry writes) to the settlement agent. Get Sepolia USDC from the [Circle faucet](https://faucet.circle.com) for the settlement agent, which funds the bots, and for your OKX wallet.
 
 In the game, click Connect Wallet (top right). This switches to the on-chain rail and connects OKX Wallet. Use Switch network if asked and Faucet for test USDC. Sign the spending mandate once, then play.
 
@@ -220,6 +229,6 @@ Controls: arrow keys or WASD to move, Space or Enter to drop a star, F to use an
 ## Roadmap
 
 1. HSP gateway execution (`pay-mandate`) and `@hsp/mcp` for bot agents once credentials arrive, with the HSP verifier result shown for each payment.
-2. Settle in HashKey Chain USDC (`0x8FE3...53c6`, EIP-3009) when testnet USDC is available, and deploy the registry to HSK mainnet (chain 177).
+2. Migrate payments, `NovaMandate` and `NovaSettlementRegistry` to HashKey Chain mainnet (chain 177) with HashKey Chain USDC. On one chain, the registry could also check each listed payment itself instead of storing hashes the settlement agent reports.
 3. Online multiplayer for up to 4 players, one browser and one wallet each. The settlement agent runs the deterministic `GameSim`; clients send inputs over WebSocket and render 20 Hz snapshots, and Agent α, β and γ fill empty seats. The server then decides the winner itself, so mandate pulls and settlement no longer depend on any client.
 4. Per-item limits inside the player mandate (for example at most 0.5 USDC per item) and HSP gateway verification of each pull.

@@ -29,7 +29,7 @@ export const TREASURY_ACCOUNT: WalletAccount = {
 export interface SettlementResult {
   readonly plan: SettlementPlan;
   readonly receipts: readonly PaymentReceipt[];
-  /** On-chain rails: the HashKey Chain registry record, or why it failed. */
+  /** On-chain rails: the settlement registry record, or why it failed. */
   readonly record?: MatchRecordProof;
   readonly recordError?: string;
 }

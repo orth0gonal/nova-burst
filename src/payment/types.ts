@@ -44,7 +44,7 @@ export interface PaymentReceipt extends PaymentRequest {
   readonly explorerUrl?: string;
 }
 
-/** Proof that a match settlement was recorded on HashKey Chain. */
+/** Proof that a match settlement was recorded in the on-chain registry. */
 export interface MatchRecordProof {
   readonly txHash: string;
   readonly explorerUrl: string;
@@ -68,7 +68,7 @@ export interface PaymentRail {
   awaitSettled?(txId: string): Promise<PaymentReceipt>;
   /** On-chain rails: register a match (allowlists its participants). */
   openMatch?(matchId: string, accountIds: readonly string[]): Promise<void>;
-  /** On-chain rails: anchor the settlement on HashKey Chain. */
+  /** On-chain rails: record the settlement in the on-chain registry. */
   recordMatch?(matchId: string, plan: unknown, winnerId: string | undefined): Promise<MatchRecordProof>;
 }
 
