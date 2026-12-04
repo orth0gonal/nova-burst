@@ -11,6 +11,7 @@ import {
 import { Relayer, type NetworkClients } from "./chain";
 import type { ServerConfig } from "./config";
 import { createCartMandate, formatUsd, type CartMandate } from "./hsp/cart-mandate";
+import { HspMcpClient, type McpPrepared } from "./hsp/mcp-client";
 import { HspMerchantClient, type GatewayPayment } from "./hsp/merchant-client";
 import {
   buildPaymentMandate,
@@ -89,6 +90,8 @@ const GATEWAY_STATES = new Set<HspPaymentState>([
 ]);
 const GATEWAY_POLL_MS = 2000;
 const GATEWAY_TIMEOUT_MS = 240_000;
+/** Largest gateway fee we accept on top of the cart amount (0.10 USDC). */
+const MAX_GATEWAY_FEE = 100_000n;
 
 interface MatchState {
   readonly participants: Set<string>;
@@ -105,6 +108,10 @@ export class PaymentEngine {
   private readonly matches = new Map<string, MatchState>();
   private readonly relayer: Relayer;
   private readonly gateway: HspMerchantClient | undefined;
+  /** HSP Agentic Payment MCP, when it executes signed payments. */
+  private readonly mcp: HspMcpClient | undefined;
+  /** Locked quotes awaiting the payer's signature, per payment id. */
+  private readonly mcpPrepared = new Map<string, McpPrepared>();
   /** Spending mandates (NovaMandate), when deployed. */
   readonly mandates: MandateService | undefined;
   /** Mandate pulls broadcast but not yet mined, per owner. */
@@ -126,6 +133,8 @@ export class PaymentEngine {
     this.gateway = config.hsp.live
       ? new HspMerchantClient(config.hsp.gatewayUrl, config.hsp.appKey, config.hsp.appSecret)
       : undefined;
+    this.mcp =
+      config.hsp.execution === "mcp" ? new HspMcpClient(config.hsp.mcpUrl, config.hsp.merchantName) : undefined;
   }
 
   /** True when signed payments are executed by the HSP gateway (pay-mandate). */
@@ -225,6 +234,17 @@ export class PaymentEngine {
           nonce: keccak256(toHex(`${id}:${randomBytes(8).toString("hex")}`)),
         };
     let gateway: PaymentRecord["gateway"];
+    const mcpRun = this.mcp !== undefined && kind === "eip3009";
+    if (mcpRun && this.mcp) {
+      // HSP signs the order for the team and locks a quote; the payer signs
+      // exactly the EIP-3009 message it returns.
+      const { merchant_name: _serverSets, ...contents } = cartMandate.contents;
+      const order = await this.mcp.createOrder(input.to, { contents });
+      const prepared = await this.mcp.preparePayment(order.flow_id, input.from);
+      authorization = checkPrepared(prepared, input.from, input.to, input.amount);
+      this.mcpPrepared.set(id, prepared);
+      gateway = { paymentUrl: order.payment_url, flowId: order.flow_id, quote: authorization.value };
+    }
     if (gatewayRun && this.gateway) {
       // Register the order (Cart Mandate) and get the amount to authorize.
       const order = await this.gateway.createOrder(cartMandate);
@@ -261,7 +281,9 @@ export class PaymentEngine {
       txHash: undefined,
       error: undefined,
       gateway,
-      executor: gatewayRun
+      executor: mcpRun
+        ? "hsp-agentic-payment-mcp"
+        : gatewayRun
         ? "hsp-gateway"
         : `${this.gateway ? "hsp-gateway-order+" : ""}${kind === "mandate" ? "mandate-pull" : "agent-relay"}`,
       createdAt: Date.now(),
@@ -309,7 +331,11 @@ export class PaymentEngine {
     }
     this.touch(record, "payment-verified");
     this.trackMatchFlows(record);
-    void (record.gateway?.flowId ? this.executeViaGateway(record) : this.execute(record));
+    if (this.mcpPrepared.has(record.id)) {
+      void this.executeViaMcp(record);
+    } else {
+      void (record.gateway?.flowId ? this.executeViaGateway(record) : this.execute(record));
+    }
     return record;
   }
 
@@ -510,6 +536,49 @@ export class PaymentEngine {
     }
   }
 
+  /** finalize_payment, submit_payment, then follow query_payment to a terminal state. */
+  private async executeViaMcp(record: PaymentRecord): Promise<void> {
+    const mcp = this.mcp;
+    const prepared = this.mcpPrepared.get(record.id);
+    this.mcpPrepared.delete(record.id);
+    if (!mcp || !prepared || !record.signature) {
+      record.error = "MCP payment is missing its quote or signature";
+      this.touch(record, "payment-failed");
+      return;
+    }
+    try {
+      const mandateJson = await mcp.finalizePayment(prepared, record.signature);
+      await mcp.submitPayment(mandateJson);
+      const deadline = Date.now() + GATEWAY_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, GATEWAY_POLL_MS));
+        let status;
+        try {
+          status = await mcp.queryPayment(record.id);
+        } catch (err) {
+          console.warn(JSON.stringify({ level: "warn", msg: "MCP status poll failed", id: record.id, err: shortError(err) }));
+          continue;
+        }
+        const payment = status.payment ?? {};
+        this.applyGatewayState(
+          record,
+          status.status,
+          payment.tx_signature ?? undefined,
+          payment.status_reason ?? undefined,
+        );
+        if (["payment-safe", "payment-finalized", "payment-failed"].includes(record.state)) {
+          return;
+        }
+      }
+      record.error = "timed out waiting for HSP";
+      this.touch(record, "payment-failed");
+    } catch (err) {
+      record.error = shortError(err);
+      this.touch(record, "payment-failed");
+      console.error(JSON.stringify({ level: "error", msg: "MCP payment failed", id: record.id, err: record.error }));
+    }
+  }
+
   private async followGateway(record: PaymentRecord): Promise<void> {
     const gateway = this.gateway;
     if (!gateway) {
@@ -588,6 +657,38 @@ export class PaymentEngine {
     record.state = state;
     record.updatedAt = Date.now();
   }
+}
+
+/**
+ * Take the EIP-3009 message HSP prepared and check it matches what we asked
+ * for: same payer and payee, and at most a small fee on top of the amount.
+ */
+export function checkPrepared(
+  prepared: McpPrepared,
+  from: `0x${string}`,
+  to: `0x${string}`,
+  amount: bigint,
+): TransferAuthorization {
+  const message = prepared.eip712.message as Record<string, string>;
+  const value = BigInt(prepared.token_total_raw);
+  if (
+    String(message.from).toLowerCase() !== from.toLowerCase() ||
+    String(message.to).toLowerCase() !== to.toLowerCase() ||
+    BigInt(message.value) !== value
+  ) {
+    throw new Error("HSP prepared a transfer that does not match the order");
+  }
+  if (value < amount || value > amount + MAX_GATEWAY_FEE) {
+    throw new Error(`HSP quote ${value} is outside the expected range for ${amount}`);
+  }
+  return {
+    from,
+    to,
+    value: value.toString(),
+    validAfter: String(BigInt(message.validAfter)),
+    validBefore: String(BigInt(message.validBefore)),
+    nonce: message.nonce as `0x${string}`,
+  };
 }
 
 function shortError(err: unknown): string {

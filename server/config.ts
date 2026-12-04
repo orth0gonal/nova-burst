@@ -20,11 +20,15 @@ const EnvSchema = z.object({
   HSP_APP_SECRET: z.string().default(""),
   HSP_MERCHANT_KEY_PATH: z.string().default(".secrets/merchant_private_key.pem"),
   HSP_MERCHANT_NAME: z.string().default("Nova Burst"),
+  /** HSP Agentic Payment MCP server (signs orders for hackathon teams). */
+  HSP_MCP_URL: z.string().url().default("https://mcp-qa.hashkeymerchant.com/"),
   /**
-   * Who executes signed payments: `gateway` (HSP pay-mandate), `relay` (our
-   * settlement agent) or `auto` (gateway when app key and secret are set).
+   * Who executes signed payments: `gateway` (HSP pay-mandate with our merchant
+   * app key), `mcp` (HSP Agentic Payment MCP, no app key), `relay` (our
+   * settlement agent) or `auto` (gateway when app key and secret are set,
+   * otherwise mcp).
    */
-  HSP_EXECUTION: z.enum(["auto", "gateway", "relay"]).default("auto"),
+  HSP_EXECUTION: z.enum(["auto", "gateway", "mcp", "relay"]).default("auto"),
   REGISTRY_ADDRESS: z
     .string()
     .regex(/^(0x[0-9a-fA-F]{40})?$/)
@@ -52,12 +56,13 @@ export interface ServerConfig {
     readonly appKey: string;
     readonly appSecret: string;
     readonly merchantName: string;
+    readonly mcpUrl: string;
     /** PEM of the secp256k1 merchant key, if present. */
     readonly merchantKeyPem: string | undefined;
     /** True when gateway credentials are configured. */
     readonly live: boolean;
     /** Resolved executor for signed (EIP-3009) payments. */
-    readonly execution: "gateway" | "relay";
+    readonly execution: HspExecution;
   };
   readonly registryAddress: `0x${string}` | undefined;
   /** NovaMandate contract on the payment network (one-signature spending mandates). */
@@ -66,11 +71,14 @@ export interface ServerConfig {
   readonly allowedOrigins: readonly string[];
 }
 
-function resolveExecution(mode: "auto" | "gateway" | "relay", live: boolean): "gateway" | "relay" {
+/** Executor for signed payments. */
+export type HspExecution = "gateway" | "mcp" | "relay";
+
+function resolveExecution(mode: "auto" | HspExecution, live: boolean): HspExecution {
   if (mode === "gateway" && !live) {
     throw new Error("HSP_EXECUTION=gateway needs HSP_APP_KEY and HSP_APP_SECRET");
   }
-  return mode === "auto" ? (live ? "gateway" : "relay") : mode;
+  return mode === "auto" ? (live ? "gateway" : "mcp") : mode;
 }
 
 /** Load `.env` (no dotenv dependency) and validate it. */
@@ -106,6 +114,7 @@ export function loadConfig(envPath = ".env"): ServerConfig {
       appKey: env.HSP_APP_KEY,
       appSecret: env.HSP_APP_SECRET,
       merchantName: env.HSP_MERCHANT_NAME,
+      mcpUrl: env.HSP_MCP_URL,
       merchantKeyPem,
       live: env.HSP_APP_KEY !== "" && env.HSP_APP_SECRET !== "",
       execution: resolveExecution(env.HSP_EXECUTION, env.HSP_APP_KEY !== "" && env.HSP_APP_SECRET !== ""),

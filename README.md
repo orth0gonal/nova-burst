@@ -159,21 +159,33 @@ In-game payment states follow the HSP gateway state machine: `payment-required`,
 | Player spending mandate (EIP-2612 permit for `NovaMandate`: budget, expiry, match allowlist, replay guard) | signed once in OKX Wallet with `eth_signTypedData_v4`; each payment is a Cart Mandate plus an on-chain `pull` |
 | Agent Payment Mandate (EIP-712 `TransferWithAuthorization` on EIP-3009 USDC, the x402 "exact" scheme HSP uses) | bot, escrow and treasury agents sign it under SpendGuard limits |
 | Execution | agent relay: the settlement agent submits pulls and authorizations, so payers need no gas |
-| HSP gateway order registration | runs once `HSP_APP_KEY` and `HSP_APP_SECRET` are set. We asked HashKey for merchant onboarding, but no credentials had arrived at submission time; the QA gateway and MCP server return Cloudflare 403 without an allowlisted key |
+| HSP gateway order registration | runs once `HSP_APP_KEY` and `HSP_APP_SECRET` are set. On `main` our merchant credentials had not arrived at submission time. The `hsp-gateway` branch pays through HSP's Agentic Payment MCP instead (see below) |
 
-### Gateway execution (`hsp-gateway` branch)
+### HSP execution (`hsp-gateway` branch)
 
-On this branch the settlement agent hands every signed payment to the HSP gateway instead of relaying it:
+On this branch HSP executes every signed payment instead of our relay. The default path is HashKey's **HSP Agentic Payment** MCP server (`mcp-qa.hashkeymerchant.com`). It signs the Cart Mandate for the team named in `merchant_name` ("Nova Burst"), so no merchant app key is needed. For each payment the settlement agent:
 
-1. `POST /api/v1/merchant/orders` registers the receiver's Cart Mandate and returns the checkout `payment_url` (its last path segment is the flow id).
-2. `POST /api/v1/payment/estimate-fee` quotes the amount to authorize.
-3. The payer signs an EIP-3009 `TransferWithAuthorization` valid for five minutes.
-4. `POST /api/v1/payment/pay-mandate` submits `{flow_id, payment_mandate}`: an AP2 payment mandate carrying the base64 x402 v2 "exact" payload and a `user_authorization` JWT that binds the SHA-256 of the cart and of the mandate.
-5. `GET /api/v1/merchant/payments` follows the gateway's state machine to `payment-safe`.
+1. calls `create_order` with the receiver as `pay_to` (escrow, treasury, or a player or agent of the match, never any other address);
+2. calls `prepare_payment` for the payer, which locks a five-minute quote and returns the EIP-3009 `TransferWithAuthorization` to sign. The agent checks that payer, payee and amount match the order and that the fee is under 0.10 USDC;
+3. has the payer sign that message: bots, escrow and treasury with server-held keys, Player 1 in OKX Wallet for stakes and bonuses. Mid-match items stay on the spending mandate so play has no pop-ups;
+4. passes the signature to `finalize_payment` and `submit_payment`. HSP builds the AP2 payment mandate and broadcasts the transfer;
+5. follows `query_payment` until `payment-safe`.
 
-The merchant docs cover steps 1 and 5; steps 2 to 4 follow what the official HashKey Checkout sends (read from its public bundle). Bots, escrow and treasury pay this way with server-held keys; players sign stakes and bonuses in OKX Wallet per payment, while mid-match items stay on the spending mandate so play has no pop-ups. `HSP_EXECUTION=gateway|relay|auto` selects the executor (`auto` uses the gateway once `HSP_APP_KEY` and `HSP_APP_SECRET` are set).
+Private keys never leave the agent; only signatures go to HSP.
 
-`npm run hsp:mock` starts a local stand-in gateway that applies the same checks (HMAC, ES256K merchant JWT, payload, EIP-3009 signer, user authorization) and broadcasts on a Sepolia fork. On that fork, bot stakes, a player stake and the escrow payout all reached `payment-safe` through `pay-mandate`, and a forged signature was rejected. The real QA gateway has not been called yet: it needs the IP allowlist and credentials.
+#### Live run on Sepolia (2026-12-04)
+
+| Payment | Flow | USDC | Sepolia tx | HSP state |
+|---|---|---|---|---|
+| Stake | Agent α → escrow | 0.05 | [`0xfd2e1cce...`](https://sepolia.etherscan.io/tx/0xfd2e1ccefbe5b516e2bec9be92a2a8e84b89509e5234b61e977606a1a06d030d) | payment-safe |
+| Stake | Agent β → escrow | 0.05 | [`0x06f3c3f8...`](https://sepolia.etherscan.io/tx/0x06f3c3f81514fdc4b8a59806780819cbf1ebed91fd5962cf4da8712fec53e81b) | payment-safe |
+| Item | Agent α → treasury | 0.01 | [`0x6abe1042...`](https://sepolia.etherscan.io/tx/0x6abe1042ec81bdf23deb6288ebcdaccc98bd14015a0be2e14253be9635c96cee) | payment-safe |
+| Stake | Player 1 → escrow (wallet signature) | 0.05 | [`0x97f2aafd...`](https://sepolia.etherscan.io/tx/0x97f2aafd4df245684107d682dcdb535bd7991df55f6ec16810292cae79207724) | payment-safe |
+| Pot payout | escrow → Player 1 | 0.15 | [`0x65b8e5c0...`](https://sepolia.etherscan.io/tx/0x65b8e5c033c8972957a439e5e1c4624c95a9034d4d56dafed7666a62fc46ccc0) | payment-safe |
+
+HSP added a network fee of about 0.0001 USDC per payment (for example 50098 raw for a 0.05 stake), paid by the payer. All four stakes were in a block 47 seconds after the first order; `payment-safe` took about three more minutes.
+
+`HSP_EXECUTION` selects the executor: `mcp` (default when no app key is set), `gateway` (direct merchant API with `HSP_APP_KEY` and `HSP_APP_SECRET`, using the format of the official HashKey Checkout), or `relay`. `npm run hsp:mock` starts a local stand-in for the direct gateway on a Sepolia fork. `npx tsx server/scripts/hsp-mcp-probe.ts` creates one 0.01 USDC order and prints the prepared data; `--submit` also pays it.
 
 ## Live testnet match (2026-12-02)
 

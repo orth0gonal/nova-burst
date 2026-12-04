@@ -340,6 +340,7 @@ server.listen(config.port, "127.0.0.1", () => {
       port: config.port,
       network: net.network,
       hspGatewayLive: config.hsp.live,
+      hspExecution: config.hsp.execution,
       registry: config.registryAddress ?? null,
       mandate: config.mandateAddress ?? null,
       escrow: engine.agents.settlement.address,

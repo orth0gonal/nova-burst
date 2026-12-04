@@ -28,8 +28,8 @@ export interface SettlementConfig {
   readonly hspGateway: {
     readonly url: string;
     readonly live: boolean;
-    /** `gateway`: signed payments are executed by HSP's pay-mandate. */
-    readonly execution?: "gateway" | "relay";
+    /** `gateway`/`mcp`: signed payments are executed by HSP (pay-mandate). */
+    readonly execution?: "gateway" | "mcp" | "relay";
   };
   readonly agents: {
     readonly escrow: `0x${string}`;
@@ -128,7 +128,9 @@ export class ChainRail implements PaymentRail {
 
   constructor(readonly config: SettlementConfig) {
     const executor =
-      config.hspGateway.execution === "gateway"
+      config.hspGateway.execution === "mcp"
+        ? "HSP Agentic Payment (MCP) · items on mandate"
+        : config.hspGateway.execution === "gateway"
         ? "HSP gateway (pay-mandate) · items on mandate"
         : config.hspGateway.live
           ? "HSP gateway orders · agent relay"
@@ -185,7 +187,8 @@ export class ChainRail implements PaymentRail {
    * has no pop-ups.
    */
   signsPerPayment(purpose: PaymentRequest["purpose"]): boolean {
-    return this.config.hspGateway.execution === "gateway" && (purpose === "stake" || purpose === "bonus");
+    const viaHsp = this.config.hspGateway.execution === "gateway" || this.config.hspGateway.execution === "mcp";
+    return viaHsp && (purpose === "stake" || purpose === "bonus");
   }
 
   /** True when the server runs NovaMandate (one signature per session). */
